@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Equipos y Fallas</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { font-family: -apple-system, Arial, sans-serif; background-color: #f5f5f7; margin: 0; padding: 15px; color: #1d1d1f; }
+        .container { max-width: 450px; margin: 0 auto; background: white; padding: 20px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); box-sizing: border-box; }
+        h2 { text-align: center; margin-bottom: 5px; color: #0071e3; }
+        p.subtitle { text-align: center; color: #86868b; margin-top: 0; margin-bottom: 20px; font-size: 0.9em; }
+        #reader { width: 100%; border-radius: 12px; overflow: hidden; margin-bottom: 20px; background: #000; }
+        label { display: block; font-weight: 600; margin-top: 12px; margin-bottom: 5px; font-size: 0.95em; }
+        input, textarea { width: 100%; padding: 12px; border: 1px solid #d2d2d7; border-radius: 8px; font-size: 1em; box-sizing: border-box; background-color: #fbfbfd; -webkit-appearance: none; }
+        input:focus, textarea:focus { border-color: #0071e3; outline: none; background-color: #fff; }
+        .readonly-field { background-color: #e8e8ed; color: #515154; font-weight: bold; }
+        button { width: 100%; padding: 14px; background-color: #0071e3; color: white; border: none; border-radius: 8px; font-size: 1.1em; font-weight: 600; margin-top: 25px; cursor: pointer; -webkit-appearance: none; }
+        button:active { background-color: #005bb5; }
+        #status { text-align: center; font-weight: 600; margin-top: 15px; padding: 10px; border-radius: 8px; display: none; font-size: 0.95em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Control de Equipos</h2>
+    <p class="subtitle">Escanea el código de barras y completa los datos</p>
+    
+    <div id="reader"></div>
+
+    <form id="failForm">
+        <label for="codigoBarras">Código del Equipo (Escaneado):</label>
+        <input type="text" id="codigoBarras" class="readonly-field" placeholder="Apunta al código de barras" readonly required>
+
+        <label for="ttFalla">TT de Falla (Nro. Autorización):</label>
+        <input type="text" id="ttFalla" placeholder="Ej. TT-1024" required>
+
+        <label for="destino">Destino / Ubicación:</label>
+        <input type="text" id="destino" placeholder="Ej. Almacén Técnico" required>
+
+        <label for="observaciones">Observaciones:</label>
+        <textarea id="observaciones" rows="3" placeholder="Detalles de la falla..."></textarea>
+
+        <button type="button" id="btnEnviar" onclick="enviarDatos()">Enviar a Repuestos</button>
+    </form>
+
+    <div id="status"></div>
+</div>
+
+<script>
+    // ⚠️ COLOCA TU ENLACE DE GOOGLE EN LA SIGUIENTE LÍNEA, REEMPLAZANDO EL TEXTO ENTRE LAS COMILLAS:
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzK66cxX4gKxcZM4X7z1XWJZ4ncQWtkTQAk1OWBImfmVtumD61erxqM0KYITzKBKbhF/exec"; 
+
+    // Configuración específica para lectura de códigos de barras (líneas verticales convencionales)
+    const html5QrcodeScanner = new Html5QrcodeScanner(
+        "reader", { 
+            fps: 15, 
+            qrbox: { width: 280, height: 130 }, // Formato rectangular idóneo para barras
+            formatsToSupport: [ 
+                Html5QrcodeSupportedFormats.CODE_128,
+                Html5QrcodeSupportedFormats.CODE_39,
+                Html5QrcodeSupportedFormats.EAN_13,
+                Html5QrcodeSupportedFormats.UPC_A
+            ]
+        }
+    );
+
+    function onScanSuccess(decodedText, decodedResult) {
+        document.getElementById('codigoBarras').value = decodedText;
+        mostrarMensaje("Código detectado con éxito.", "#34c759");
+    }
+
+    html5QrcodeScanner.render(onScanSuccess);
+
+    function enviarDatos() {
+        const codigo = document.getElementById('codigoBarras').value;
+        const tt = document.getElementById('ttFalla').value;
+        const dest = document.getElementById('destino').value;
+        const obs = document.getElementById('observaciones').value;
+
+        if (!codigo) {
+            mostrarMensaje("Debes escanear el código de barras del equipo.", "#ff3b30");
+            return;
+        }
+        if (!tt || !dest) {
+            mostrarMensaje("Los campos 'TT de Falla' y 'Destino' son obligatorios.", "#ff3b30");
+            return;
+        }
+
+        const btn = document.getElementById('btnEnviar');
+        btn.disabled = true;
+        btn.innerText = "Enviando...";
+        mostrarMensaje("Transmitiendo información...", "#ff9500");
+
+        fetch(WEB_APP_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                codigoBarras: codigo,
+                ttFalla: tt,
+                destino: dest,
+                observaciones: obs
+            })
+        })
+        .then(() => {
+            mostrarMensaje("¡Registrado con éxito! Enviado a repuestos.", "#34c759");
+            document.getElementById('failForm').reset();
+            btn.disabled = false;
+            btn.innerText = "Enviar a Repuestos";
+        })
+        .catch(error => {
+            console.error("Error:", error);
+            mostrarMensaje("Error de red. No se pudo enviar.", "#ff3b30");
+            btn.disabled = false;
+            btn.innerText = "Enviar a Repuestos";
+        });
+    }
+
+    function mostrarMensaje(texto, color) {
+        const statusDiv = document.getElementById('status');
+        statusDiv.style.display = "block";
+        statusDiv.style.backgroundColor = color + "15";
+        statusDiv.style.color = color;
+        statusDiv.style.border = `1px solid ${color}`;
+        statusDiv.innerText = texto;
+    }
+</script>
+</body>
+</html>
